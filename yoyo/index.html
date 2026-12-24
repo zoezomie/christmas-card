@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Merry Christmas ✨</title>
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Great+Vibes&display=swap">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    height: 100%;
+    background: #0f0505;
+    font-family: "Great Vibes", "Snell Roundhand", cursive, sans-serif;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .card {
+    position: relative;
+    width: min(92vmin, 680px);
+    aspect-ratio: 660 / 748;
+    border-radius: 18px;
+    box-shadow: 0 0 60px rgba(255, 215, 0, 0.12), 0 20px 60px rgba(0,0,0,0.6);
+    overflow: hidden;
+    background: #0f0505;
+  }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<div class="card">
+  <canvas id="cv"></canvas>
+</div>
+
+<script>
+// ===== 动画核心 =====
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+let toWhom = "Yoyo";
+
+// 逻辑坐标系：x,y ∈ [-0.8, 0.95]，与 R 版一致
+let W, H, S, CX, CY;
+function resize() {
+  const rect = cv.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = rect.width * dpr;
+  cv.height = rect.height * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  W = rect.width; H = rect.height;
+  S = Math.min(W / 1.6, H / 1.75);
+  CX = W / 2;
+  CY = H * 0.56;
+}
+window.addEventListener('resize', resize);
+resize();
+
+function proj(x, y, z) {
+  const depth = 1 / (2.5 - z);
+  return { x: CX + x * depth * 2 * S, y: CY - y * depth * 2 * S, s: depth };
+}
+
+// ===== 生成树数据 =====
+const rand = (a, b) => a + Math.random() * (b - a);
+const TREE_COLS = ["#0B3D0B", "#144514", "#006400"];
+const DECOR_COLS = ["#FFD700", "#CCA43B", "#8B0000", "#FF4500", "#00FFFF"];
+
+const staticPts = [];
+// 树冠
+for (let i = 0; i < 4500; i++) {
+  const h = Math.random();
+  const layerCycle = (h * 7) % 1;
+  const r = (1 - h) * 0.65 * (0.4 + 0.6 * Math.pow(1 - layerCycle, 0.7));
+  const th = Math.random() * Math.PI * 2;
+  staticPts.push({
+    x: r * Math.cos(th), y: h - 0.5, z: r * Math.sin(th),
+    col: TREE_COLS[Math.floor(Math.random() * 3)],
+    size: rand(0.6, 1.5), type: 'tree', alpha: 0.95, phase: 0
+  });
+}
+// 树干
+for (let i = 0; i < 500; i++) {
+  const th = Math.random() * Math.PI * 2, rr = 0.12;
+  staticPts.push({
+    x: rr * Math.cos(th), y: rand(-0.7, -0.45), z: rr * Math.sin(th),
+    col: "#3e2723", size: 1.2, type: 'trunk', alpha: 1, phase: 0
+  });
+}
+// 彩灯
+for (let i = 0; i < 320; i++) {
+  const h = Math.random() * 0.95;
+  const r = (1 - h) * 0.68 * (0.4 + 0.6 * Math.pow(1 - ((h * 7) % 1), 0.7));
+  const th = Math.random() * Math.PI * 2;
+  staticPts.push({
+    x: r * Math.cos(th), y: h - 0.5, z: r * Math.sin(th),
+    col: DECOR_COLS[Math.floor(Math.random() * DECOR_COLS.length)],
+    size: rand(2, 3.8), type: 'decor', alpha: 1, phase: rand(0, Math.PI * 2)
+  });
+}
+// 金色丝带螺旋
+for (let i = 0; i < 1600; i++) {
+  const h = i / 1600 * 0.95;
+  const r = (1 - h) * 0.65 * 1.05;
+  const th = 10 * Math.PI * h;
+  staticPts.push({
+    x: r * Math.cos(th), y: h - 0.5, z: r * Math.sin(th),
+    col: "#D4AF37", size: 1.2, type: 'ribbon', alpha: 1, phase: 0
+  });
+}
+// 雪花
+const snow = [];
+for (let i = 0; i < 180; i++) {
+  snow.push({
+    x: rand(-1.1, 1.1), y: rand(-0.8, 1.3), z: rand(-1, 1),
+    col: "white", size: rand(0.5, 1.6), type: 'snow',
+    alpha: rand(0.5, 0.9), speed: rand(0.015, 0.04), phase: rand(0, Math.PI * 2)
+  });
+}
+
+function starPath(cx, cy, radius) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = Math.PI / 2 + i * Math.PI / 5;
+    const rr = i % 2 === 0 ? radius : radius * 0.4;
+    const px = cx + rr * Math.cos(a), py = cy - rr * Math.sin(a);
+    i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+}
+
+let t0 = performance.now();
+function draw(now) {
+  const t = (now - t0) / 1000;
+  const angle = t * 0.55;                    // 树旋转速度
+  const cosA = Math.cos(angle), sinA = Math.sin(angle);
+
+  ctx.fillStyle = "#0f0505";
+  ctx.fillRect(0, 0, W, H);
+
+  // 合并静态点 + 雪花，统一投影后按深度排序绘制
+  const frame = [];
+  for (const p of staticPts) {
+    const xR = p.x * cosA - p.z * sinA;
+    const zR = p.z * cosA + p.x * sinA;
+    const twinkle = p.type === 'decor' ? 0.45 + 0.55 * Math.abs(Math.sin(t * 3 + p.phase)) : 1;
+    frame.push({ p, xR, zR, yF: p.y, twinkle });
+  }
+  for (const p of snow) {
+    const yF = -0.8 + ((p.y - t * p.speed * 2 - (-0.8)) % 2.1 + 2.1) % 2.1;
+    const xR = p.x + 0.03 * Math.sin(t * 2 + p.phase);
+    frame.push({ p, xR, zR: p.z, yF, twinkle: 1 });
+  }
+  for (const f of frame) {
+    const pr = proj(f.xR, f.yF, f.zR);
+    f.pr = pr;
+    f.depth = 1 / (2.5 - f.zR);
+  }
+  frame.sort((a, b) => b.depth - a.depth);
+
+  for (const f of frame) {
+    const { p, pr, twinkle } = f;
+    const alpha = Math.min(p.alpha * twinkle * (p.type === 'snow' ? 1 : (f.zR + 1.2) / 2.2), 1);
+    if (alpha <= 0.02) continue;
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = p.col;
+    const size = p.size * pr.s * 1.5 * S / 320;
+    ctx.beginPath();
+    ctx.arc(pr.x, pr.y, Math.max(size, 0.4), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // 顶部星星（闪烁缩放）
+  const starP = proj(0, 0.4, 0);
+  const starR = 0.03 * (1 + 0.3 * Math.abs(Math.sin(t * 3))) * S / 0.8;
+  ctx.save();
+  ctx.shadowColor = "#FFD700";
+  ctx.shadowBlur = 15;
+  ctx.fillStyle = "#FFD700";
+  starPath(starP.x, starP.y, starR);
+  ctx.fill();
+  ctx.restore();
+
+  // 文字：To: xxx（浮动）+ Merry Christmas（呼吸发光）
+  const toY = CY - (0.82 + 0.025 * Math.sin(t * 2)) * S;
+  const mcSize = Math.min(W, H) * (0.072 + 0.004 * Math.sin(t * 3));
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  ctx.font = `${Math.min(W, H) * 0.055}px "Great Vibes", cursive`;
+  ctx.fillStyle = "#FFF0B3";
+  ctx.save();
+  ctx.translate(CX, toY);
+  ctx.rotate(0.035);
+  ctx.fillText(`To: ${toWhom}`, 0, 0);
+  ctx.restore();
+
+  ctx.save();
+  ctx.font = `${mcSize}px "Great Vibes", cursive`;
+  ctx.shadowColor = "#8B6914";
+  ctx.shadowBlur = 22 + 10 * Math.sin(t * 3);
+  ctx.fillStyle = "#FFD700";
+  ctx.fillText("Merry Christmas", CX, CY - 0.62 * S);
+  ctx.restore();
+
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
